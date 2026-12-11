@@ -316,24 +316,39 @@ async function runDownloadJob(kind){
     const start=await fetch(`/api/jobs/${kind}`,{method:'POST'});
     if(!start.ok){
       const result=await start.json().catch(()=>({}));
-      throw new Error(result.error||'The companion API is unavailable at this URL. Open the local companion or its Cloudflare Tunnel hostname; Cloudflare Pages alone does not run the API.');
+      throw new Error(result.error||'The download API is unavailable. Check that the Cloudflare Pages Functions deployment and required secrets are configured.');
     }
     const job=await start.json();
     let result=job;
     while(result.status==='queued'||result.status==='running'){
       setStatusText(status,result.message);
-      await new Promise(resolve=>setTimeout(resolve,700));
-      const response=await fetch(`/api/jobs/${job.id}`,{cache:'no-store'});
-      if(!response.ok)throw new Error('Could not read the download job status. Check that the local companion is still running.');
+      await new Promise(resolve=>setTimeout(resolve,kind==='listing'?5000:700));
+      const response=await fetch(`/api/jobs/${encodeURIComponent(job.id)}`,{cache:'no-store'});
+      if(!response.ok){
+        const error=await response.json().catch(()=>({}));
+        throw new Error(error.error||'Could not read the download job status. Check the API deployment and retry.');
+      }
       result=await response.json();
     }
     if(result.status!=='complete')throw new Error(result.message||'The download did not complete.');
     status.textContent=result.message;
-    const fileResponse=await fetch(`/api/files/${kind}`,{cache:'no-store'});
-    if(!fileResponse.ok)throw new Error('The validated download could not be loaded into this page. Re-run the job or select the file manually.');
-    const file=new File([await fileResponse.blob()],kind==='listing'?'seller-listing-latest.csv':'drive-stock-latest.csv',{type:'text/csv'});
+    const fileResponse=await fetch(`/api/files/${kind}?jobId=${encodeURIComponent(job.id)}`,{cache:'no-store'});
+    if(!fileResponse.ok){
+      const error=await fileResponse.json().catch(()=>({}));
+      throw new Error(error.error||'The validated download could not be loaded into this page. Re-run the job or select the file manually.');
+    }
+    let fileContents=await fileResponse.blob();
+    if(fileResponse.headers.get('x-report-compression')==='gzip'){
+      if(typeof DecompressionStream!=='function')throw new Error('This browser cannot decompress Amazon’s GZIP report. Update your browser and retry.');
+      try{
+        fileContents=await new Response(fileContents.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+      }catch{
+        throw new Error('The Amazon report could not be decompressed. Retry the Amazon job.');
+      }
+    }
+    const file=new File([fileContents],kind==='listing'?'seller-listing-latest.csv':'drive-stock-latest.csv',{type:'text/csv'});
     const loaded=kind==='listing'?await loadTxt(file,{quiet:true}):await loadL135(file,{quiet:true});
-    if(!loaded)throw new Error('The download passed the companion check but not the page’s file validator. Select a compatible file manually.');
+    if(!loaded)throw new Error('The downloaded file did not pass this page’s file validator. Select a compatible file manually.');
     status.textContent=`${result.message} Added to the ${kind==='listing'?'listing':'stock'} file slot.`;
     status.classList.add('ok');
   }catch(error){

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const BUILD_DIR = path.join(ROOT, 'dist');
-const STATIC_FILES = ['index.html', 'dropshipper.html', '_redirects'];
+const STATIC_FILES = ['index.html', 'dropshipper.html', '_redirects', '_routes.json'];
 
 await mkdir(BUILD_DIR, { recursive: true });
 for (const file of STATIC_FILES) {

@@ -49,9 +49,33 @@ The Google Drive job uses the public `embeddedfolderview` listing and direct HTT
 - Amazon's report must contain compatible SKU and Price columns. The seller app must be authorized for a supported report role and India marketplace.
 - Amazon and Google can change API or page behavior. Amazon API errors are reported without exposing response bodies, tokens, or pre-signed document URLs. Google Drive UI changes that make a row or Download action ambiguous stop that job.
 - The existing manual file pickers remain available. The Amazon template picker and generator behavior are unchanged.
-- Cloudflare Pages is static/manual-only. Automated download jobs require opening the app from the local companion or its protected Cloudflare Tunnel hostname, not the Pages hostname.
+- The Pages Functions deployment runs the download APIs server-side. Amazon credentials are Pages secrets, the fixed workbook is read from private R2 storage, and downloaded reports/CSVs are validated in the browser before use. The local companion remains available for local workflows.
 
-## Deploy the full app behind Cloudflare Access
+## Deploy the full app with Cloudflare Pages Functions
+
+Cloudflare Pages can host the pages and their API functions together; a custom domain and always-on Node server are not required. The Pages Functions directory is at the repository root in `functions/`, and `npm run build` creates the static files in `dist/`.
+
+1. Push this repository to GitHub and connect it in **Workers & Pages** → **Create application** → **Pages** → **Connect to Git**.
+2. Set the Pages build configuration:
+   - **Framework preset:** None
+   - **Install command:** `npm ci`
+   - **Build command:** `npm run build`
+   - **Build output directory:** `dist`
+3. In the Pages project settings under **Variables and Secrets**, add these encrypted production secrets for Functions:
+   - `SP_API_LWA_CLIENT_ID`
+   - `SP_API_LWA_CLIENT_SECRET`
+   - `SP_API_REFRESH_TOKEN`
+   - `APP_PASSWORD` — use a strong ASCII password of at least 20 characters. The site uses browser HTTP Basic authentication; enter `inventory` as the username when prompted.
+4. Create a **private** R2 bucket. Add an R2 bucket binding to the Pages project with the binding name `TEMPLATES`, then upload the fixed workbook as `PriceAndQuantity (6).xlsm`. Do not enable public access for the bucket or put the workbook in `dist/`.
+5. Deploy the project and open its `*.pages.dev` URL. The browser prompts for the Basic Auth username and password. Both `/` and `/dropshipper` are protected.
+
+The template endpoint only reads that named object from the private R2 binding. If the bucket or object is missing, the automated page reports the setup error and still permits manual template selection. Amazon report IDs are held by the browser during the workflow; the report document is not stored. The Drive CSV is returned to the browser and loaded directly into the stock-file slot; unlike the local companion, Pages cannot save a copy into a server Downloads folder.
+
+The Functions use short requests and browser polling rather than keeping a request open while Amazon generates a report. CSV validation and any needed GZIP decompression happen in the browser to avoid consuming the Workers Free per-invocation CPU budget. Cloudflare Functions usage is subject to the current Workers plan limits; check [Cloudflare's current limits](https://developers.cloudflare.com/workers/platform/pricing/) for your account and expected usage.
+
+`_routes.json` routes all site paths through the authentication middleware, so page and asset requests also use Pages Functions requests from the daily quota. If a deployment returns a configuration error, confirm `APP_PASSWORD` is set in the active Pages environment and the R2 binding is named exactly `TEMPLATES`.
+
+## Alternative: Node companion behind Cloudflare Access
 
 Cloudflare Pages only hosts static files; it cannot run this Node companion. To use the automated Amazon and Google Drive jobs from a hosted URL, run the companion on an always-on server and route a Cloudflare Tunnel to it. The companion continues to bind only to `127.0.0.1`; do not open port 4177 to the public internet.
 
@@ -71,22 +95,7 @@ Cloudflare Pages only hosts static files; it cannot run this Node companion. To 
 
 Use [cloudflared-config.yml.example](./cloudflared-config.yml.example) as a starting point for the tunnel ingress config. Replace the tunnel UUID, credentials path, and hostname; keep the credentials JSON outside Git. Run `cloudflared tunnel run <TUNNEL-NAME>` as a persistent service alongside `npm start`.
 
-Keep the server's firewall closed to inbound port 4177; Cloudflare Tunnel should be the only public ingress. The Amazon report remains in memory only. The downloaded Drive stock copy is stored on the server in `~/Downloads/Amazon-Inventory-Tool/`.
-
-The Cloudflare Pages site can remain as a static/manual version, but it does not share the tunnel backend unless users open the tunnel hostname.
-
-## Deploy the static pages to Cloudflare Pages
-
-1. Push this repository to GitHub.
-2. In the Cloudflare dashboard, go to **Workers & Pages** → **Create application** → **Pages** → **Connect to Git** and select this repository.
-3. Use these build settings:
-   - **Framework preset:** None
-   - **Install command:** `npm ci`
-   - **Build command:** `npm run build`
-   - **Build output directory:** `dist`
-4. Select **Save and Deploy**.
-
-Cloudflare Pages serves `index.html` at the site root and the offline generator at `/dropshipper`. Future pushes to the connected branch trigger a new deployment. The automated download buttons require the separately hosted companion described above.
+Keep the server's firewall closed to inbound port 4177; Cloudflare Tunnel should be the only public ingress. The Amazon report remains in memory only. The downloaded Drive stock copy is stored on the server in `~/Downloads/Amazon-Inventory-Tool/`. Pages Functions are the recommended Cloudflare-only deployment; this Node/Tunnel setup is an alternative when server-side filesystem access is needed.
 
 ## Tests
 
