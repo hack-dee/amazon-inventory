@@ -314,7 +314,10 @@ async function runDownloadJob(kind){
   status.textContent='Starting download…';
   try{
     const start=await fetch(`/api/jobs/${kind}`,{method:'POST'});
-    if(!start.ok)throw new Error('The local companion is not responding. Run “npm start” and open http://127.0.0.1:4177/ in this browser.');
+    if(!start.ok){
+      const result=await start.json().catch(()=>({}));
+      throw new Error(result.error||'The companion API is unavailable at this URL. Open the local companion or its Cloudflare Tunnel hostname; Cloudflare Pages alone does not run the API.');
+    }
     const job=await start.json();
     let result=job;
     while(result.status==='queued'||result.status==='running'){

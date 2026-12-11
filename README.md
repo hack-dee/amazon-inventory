@@ -4,7 +4,7 @@ A browser-based tool for updating an Amazon inventory template. Source files and
 
 ## Run the local companion
 
-The two source-download buttons require the local companion, which serves this page on loopback.
+The two source-download buttons require the Node companion, which serves this page on loopback. You can use it locally or expose it securely through Cloudflare Tunnel and Access.
 
 Requirements: Node.js 20.12 or newer and npm.
 
@@ -49,19 +49,44 @@ The Google Drive job uses the public `embeddedfolderview` listing and direct HTT
 - Amazon's report must contain compatible SKU and Price columns. The seller app must be authorized for a supported report role and India marketplace.
 - Amazon and Google can change API or page behavior. Amazon API errors are reported without exposing response bodies, tokens, or pre-signed document URLs. Google Drive UI changes that make a row or Download action ambiguous stop that job.
 - The existing manual file pickers remain available. The Amazon template picker and generator behavior are unchanged.
-- Cloudflare Pages hosting continues to support manual file selection and generation. Download jobs require the local companion URL.
+- Cloudflare Pages is static/manual-only. Automated download jobs require opening the app from the local companion or its protected Cloudflare Tunnel hostname, not the Pages hostname.
 
-## Deploy the static generator to Cloudflare Pages
+## Deploy the full app behind Cloudflare Access
+
+Cloudflare Pages only hosts static files; it cannot run this Node companion. To use the automated Amazon and Google Drive jobs from a hosted URL, run the companion on an always-on server and route a Cloudflare Tunnel to it. The companion continues to bind only to `127.0.0.1`; do not open port 4177 to the public internet.
+
+1. On the server, install Node.js 20.12 or newer, clone this repository, and run `npm ci`.
+2. Put the Amazon template at `~/Downloads/PriceAndQuantity (6).xlsm` for the same OS user that runs the companion.
+3. Create a private `.env` beside `companion.mjs`. Set the three SP-API credentials and `APP_ORIGIN=https://inventory.example.com`, replacing the example with the exact HTTPS hostname you will publish. Never commit `.env`.
+4. Build the pages with `npm run build`, then start the companion with `npm start`. Keep it running with your server's service manager. It listens only on `127.0.0.1:4177`.
+5. Install `cloudflared`, then create a named tunnel and DNS route:
+   ```sh
+   cloudflared tunnel login
+   cloudflared tunnel create amazon-inventory
+   cloudflared tunnel route dns amazon-inventory inventory.example.com
+   ```
+6. Configure its public hostname (for example `inventory.example.com`) to route to `http://127.0.0.1:4177`. Set the origin **HTTP Host Header** to that same public hostname so it matches `APP_ORIGIN`.
+7. In Cloudflare Zero Trust, create a **self-hosted Access application** for that hostname and allow only your own email/account. Protect the whole hostname, including `/api/*`; do not create a public bypass policy.
+8. Open `https://inventory.example.com/` for the automated page or `https://inventory.example.com/dropshipper` for the separate offline page.
+
+Use [cloudflared-config.yml.example](./cloudflared-config.yml.example) as a starting point for the tunnel ingress config. Replace the tunnel UUID, credentials path, and hostname; keep the credentials JSON outside Git. Run `cloudflared tunnel run <TUNNEL-NAME>` as a persistent service alongside `npm start`.
+
+Keep the server's firewall closed to inbound port 4177; Cloudflare Tunnel should be the only public ingress. The Amazon report remains in memory only. The downloaded Drive stock copy is stored on the server in `~/Downloads/Amazon-Inventory-Tool/`.
+
+The Cloudflare Pages site can remain as a static/manual version, but it does not share the tunnel backend unless users open the tunnel hostname.
+
+## Deploy the static pages to Cloudflare Pages
 
 1. Push this repository to GitHub.
 2. In the Cloudflare dashboard, go to **Workers & Pages** → **Create application** → **Pages** → **Connect to Git** and select this repository.
 3. Use these build settings:
    - **Framework preset:** None
-   - **Build command:** leave blank
-   - **Build output directory:** `.`
+   - **Install command:** `npm ci`
+   - **Build command:** `npm run build`
+   - **Build output directory:** `dist`
 4. Select **Save and Deploy**.
 
-Cloudflare Pages serves `index.html` at the site root. Future pushes to the connected branch trigger a new deployment.
+Cloudflare Pages serves `index.html` at the site root and the offline generator at `/dropshipper`. Future pushes to the connected branch trigger a new deployment. The automated download buttons require the separately hosted companion described above.
 
 ## Tests
 

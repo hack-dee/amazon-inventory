@@ -4,11 +4,12 @@ import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { isSameOriginLocalRequest } from './lib/local-api-origin.mjs';
+import { isSameOriginRequest, normalizePublicOrigin } from './lib/local-api-origin.mjs';
 import { downloadAmazonListingReport } from './lib/sp-api.mjs';
 import { downloadLatestDriveStock } from './lib/drive-public-stock.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const BUILD_DIR = path.join(ROOT, 'dist');
 let localEnvLoadError = false;
 if (typeof process.loadEnvFile !== 'function') {
   localEnvLoadError = true;
@@ -21,6 +22,12 @@ if (typeof process.loadEnvFile !== 'function') {
 }
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT || 4177);
+const LOCAL_ORIGIN = `http://${HOST}:${PORT}`;
+const PUBLIC_ORIGIN = normalizePublicOrigin(process.env.APP_ORIGIN);
+const ALLOWED_HOSTS = new Set([
+  new URL(LOCAL_ORIGIN).host,
+  ...(PUBLIC_ORIGIN ? [new URL(PUBLIC_ORIGIN).host] : [])
+]);
 const DOWNLOADS = path.join(os.homedir(), 'Downloads', 'Amazon-Inventory-Tool');
 const DEFAULT_TEMPLATE_NAME = 'PriceAndQuantity (6).xlsm';
 const DEFAULT_TEMPLATE_PATH = path.join(os.homedir(), 'Downloads', DEFAULT_TEMPLATE_NAME);
@@ -57,12 +64,14 @@ function sendJson(response, status, value) {
   response.end(JSON.stringify(value));
 }
 
-function requestOriginIsLocal(request) {
-  return isSameOriginLocalRequest({
+function requestOriginIsAllowed(request) {
+  const headers = {
     host: request.headers.host,
     origin: request.headers.origin,
     secFetchSite: request.headers['sec-fetch-site']
-  }, `http://${HOST}:${PORT}`);
+  };
+  return isSameOriginRequest(headers, LOCAL_ORIGIN) ||
+    (PUBLIC_ORIGIN !== null && isSameOriginRequest(headers, PUBLIC_ORIGIN));
 }
 
 function setJob(job, status, message) {
@@ -148,16 +157,25 @@ async function serveFile(response, kind) {
   response.end(latestDriveStockBytes);
 }
 
+async function readPage(pageFile) {
+  try {
+    return await fs.readFile(path.join(BUILD_DIR, pageFile));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return fs.readFile(path.join(ROOT, pageFile));
+  }
+}
+
 const server = createServer(async (request, response) => {
   const host = request.headers.host;
-  if (host !== `${HOST}:${PORT}`) {
-    sendJson(response, 403, { error: 'Requests must use the loopback companion address.' });
+  if (!ALLOWED_HOSTS.has(host)) {
+    sendJson(response, 403, { error: 'Requests must use the configured local or public host.' });
     return;
   }
   const url = new URL(request.url, `http://${HOST}:${PORT}`);
   if (url.pathname.startsWith('/api/')) {
-    if (!requestOriginIsLocal(request)) {
-      sendJson(response, 403, { error: 'Only same-origin requests from the local updater may access the companion API.' });
+    if (!requestOriginIsAllowed(request)) {
+      sendJson(response, 403, { error: 'Only same-origin requests from a configured updater origin may access the companion API.' });
       return;
     }
     if (request.method === 'GET' && url.pathname === '/api/status') {
@@ -202,7 +220,7 @@ const server = createServer(async (request, response) => {
     return;
   }
   try {
-    const html = await fs.readFile(path.join(ROOT, pageFile));
+    const html = await readPage(pageFile);
     response.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
