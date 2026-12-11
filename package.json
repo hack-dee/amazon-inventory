@@ -1,0 +1,9 @@
+{
+  "name": "amazon-inventory-updater",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node companion.mjs",
+    "test": "node --test"
+  }
+}

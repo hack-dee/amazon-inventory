@@ -35,12 +35,24 @@ input[type=file]{display:none}
 button{border:0;border-radius:8px;background:var(--accent);color:#fff;padding:13px 32px;font-weight:800;font-size:15px;cursor:pointer;letter-spacing:.2px}
 button:hover:not(:disabled){background:var(--accent-dark)}
 button:disabled{background:#b6c1cd;cursor:not-allowed}
+button.tile{width:100%;border:2px dashed #aab6c5;border-radius:10px;background:var(--soft);color:var(--ink);padding:16px 12px;text-align:center;cursor:pointer;transition:.15s;min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-family:inherit;font-size:inherit;font-weight:normal;letter-spacing:normal;appearance:none}
+button.tile:hover:not(:disabled),button.tile.drag{border-color:var(--accent);background:#e6f1fb}
+button:focus-visible,.tile:focus-visible{outline:3px solid #8a5200;outline-offset:3px}
 .resetLink{background:none;border:0;color:var(--muted);font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;padding:2px}
 .status{min-height:20px;text-align:center;font-size:13px;color:var(--muted);max-width:640px;line-height:1.5}
 .status.ok{color:var(--ok);font-weight:700}
 .status.warn{color:var(--warn);font-weight:700}
 .status.error{color:var(--danger);font-weight:700}
-.footer{margin-top:16px;text-align:center;color:#9aa7b6;font-size:11px}
+.automation{border:1px solid var(--line);border-radius:10px;background:#f8fafc;padding:16px;margin-bottom:18px}
+.automation h2{margin:0 0 6px;font-size:16px}
+.automation>p{margin:0 0 12px;color:var(--muted);font-size:12.5px;line-height:1.5}
+.jobGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.job{display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.job button{padding:11px 14px;font-size:13px}
+.jobStatus{min-height:42px;margin:0;color:var(--muted);font-size:12px;line-height:1.45}
+.jobStatus.ok{color:var(--ok);font-weight:700}
+.jobStatus.error{color:var(--danger);font-weight:700}
+.footer{margin-top:16px;text-align:center;color:var(--muted);font-size:11px}
 @media(max-width:720px){.uploads{grid-template-columns:1fr}}
 @media(max-width:480px){
   body{padding:8px;align-items:flex-start}
@@ -49,7 +61,9 @@ button:disabled{background:#b6c1cd;cursor:not-allowed}
   .head h1{font-size:19px}
   .head p{font-size:12.5px}
   .uploads{gap:8px;margin-bottom:12px}
-  .tile{min-height:auto;padding:10px 12px;gap:3px}
+  button.tile{min-height:auto;padding:10px 12px;gap:3px}
+  .automation{padding:12px;margin-bottom:12px}
+  .jobGrid{grid-template-columns:1fr}
   .tile .num{width:20px;height:20px;font-size:11px;margin-bottom:0}
   .tile strong{font-size:13px}
   .tile span.hint br{display:none}
@@ -64,28 +78,43 @@ button:disabled{background:#b6c1cd;cursor:not-allowed}
 <main class="card">
   <div class="head">
     <h1>Amazon Inventory Updater</h1>
-    <p>Upload the 3 files below, then click Generate. Your updated Amazon file downloads automatically.</p>
+    <p>Download your latest source files or select them below, then generate and download the updated Amazon workbook.</p>
   </div>
 
-  <div class="uploads">
-    <div id="baseDrop" class="tile" tabindex="0">
-      <div class="num">1</div>
-      <strong>Amazon Template</strong>
-      <span class="hint">.xlsm / .xlsx<br>New format from Amazon</span>
-      <div id="baseMeta" class="fname">No file selected</div>
+  <section class="automation" aria-labelledby="downloadHeading">
+    <h2 id="downloadHeading">Download source files</h2>
+    <p>Amazon reports use a seller-authorized SP-API app and local LWA credentials; the companion never collects credentials. The Google Drive folder must be public; its latest CSV is fetched directly without opening a browser.</p>
+    <div class="jobGrid">
+      <div class="job">
+        <button id="listingJobBtn" type="button">Download latest Amazon listing report</button>
+        <p id="listingJobStatus" class="jobStatus" role="status" aria-live="polite" aria-atomic="true">Ready. The report must include SKU and Price columns.</p>
+      </div>
+      <div class="job">
+        <button id="stockJobBtn" type="button">Download latest Google Drive stock CSV</button>
+        <p id="stockJobStatus" class="jobStatus" role="status" aria-live="polite" aria-atomic="true">Ready. The CSV must include SKU and On hand (current) columns.</p>
+      </div>
     </div>
-    <div id="txtDrop" class="tile" tabindex="0">
-      <div class="num">2</div>
+  </section>
+
+  <div class="uploads">
+    <button id="baseDrop" type="button" class="tile">
+      <span class="num">1</span>
+      <strong>Amazon Template</strong>
+      <span class="hint">Default template from your Downloads folder</span>
+      <span id="baseMeta" class="fname">Loading default template…</span>
+    </button>
+    <button id="txtDrop" type="button" class="tile">
+      <span class="num">2</span>
       <strong>Your Listing File</strong>
       <span class="hint">.txt / .csv<br>Current Amazon export (has price)</span>
-      <div id="txtMeta" class="fname">No file selected</div>
-    </div>
-    <div id="l135Drop" class="tile" tabindex="0">
-      <div class="num">3</div>
+      <span id="txtMeta" class="fname">No file selected</span>
+    </button>
+    <button id="l135Drop" type="button" class="tile">
+      <span class="num">3</span>
       <strong>Daily Stock File</strong>
       <span class="hint">.csv<br>Downloaded from Google Drive</span>
-      <div id="l135Meta" class="fname">No file selected</div>
-    </div>
+      <span id="l135Meta" class="fname">No file selected</span>
+    </button>
   </div>
   <input id="baseFile" type="file" accept=".xlsm,.xlsx,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
   <input id="txtFile" type="file" accept=".txt,.tsv,.csv,text/plain,text/csv">
@@ -93,10 +122,10 @@ button:disabled{background:#b6c1cd;cursor:not-allowed}
 
   <div class="actionRow">
     <button id="generateBtn" disabled>Generate Updated File</button>
-    <div id="log" class="status">Add all 3 files above to begin.</div>
+    <div id="log" class="status" role="status" aria-live="polite" aria-atomic="true">Add all 3 files above to begin.</div>
     <button id="resetBtn" class="resetLink">Start over</button>
   </div>
-  <div class="footer">100% offline — files are never uploaded anywhere.</div>
+  <div class="footer">Source files and the generated workbook are processed locally. The generated workbook is downloaded and is not submitted to Amazon.</div>
 </main>
 <script>
 (() => {
@@ -116,8 +145,14 @@ function safeFileName(s){return String(s||'output').replace(/[<>:"/\\|?*]+/g,'_'
 function todayStamp(){const d=new Date();const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;}
 function downloadBlob(blob, name){ const u=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1200); }
 function setTileStatus(id, ok){const el=$(id);el.classList.remove('ready','error');if(ok===true)el.classList.add('ready');if(ok===false)el.classList.add('error');}
-function updateReady(){ $('generateBtn').disabled = !(state.base && state.txt && state.l135); }
-function setupDrop(dropId,inputId,handler){const d=$(dropId),i=$(inputId);d.addEventListener('click',()=>i.click());d.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();i.click();}});i.addEventListener('change',()=>{if(i.files?.[0])handler(i.files[0]);});['dragenter','dragover'].forEach(n=>d.addEventListener(n,e=>{e.preventDefault();d.classList.add('drag')}));['dragleave','drop'].forEach(n=>d.addEventListener(n,e=>{e.preventDefault();d.classList.remove('drag')}));d.addEventListener('drop',e=>{const f=e.dataTransfer.files?.[0];if(f)handler(f);});}
+function updateReady(){
+  $('generateBtn').disabled = !(state.base && state.txt && state.l135);
+}
+function setStatusText(element,message){if(element.textContent!==message)element.textContent=message;}
+function restoreFocusIfLost(button,hadFocus){
+  if(hadFocus&&(document.activeElement===document.body||document.activeElement===document.documentElement))button.focus();
+}
+function setupDrop(dropId,inputId,handler){const d=$(dropId),i=$(inputId);d.addEventListener('click',()=>i.click());i.addEventListener('change',()=>{if(i.files?.[0])handler(i.files[0]);});['dragenter','dragover'].forEach(n=>d.addEventListener(n,e=>{e.preventDefault();d.classList.add('drag')}));['dragleave','drop'].forEach(n=>d.addEventListener(n,e=>{e.preventDefault();d.classList.remove('drag')}));d.addEventListener('drop',e=>{const f=e.dataTransfer.files?.[0];if(f)handler(f);});}
 
 // ---------------- ZIP / XLSX core (offline, no external library) ----------------
 const crcTable=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);t[n]=c>>>0;}return t;})();
@@ -207,9 +242,10 @@ async function buildFinalXlsx(base,generated){
 }
 
 // ---------------- file load handlers ----------------
-async function loadBase(file){try{setLog('Reading Amazon template...');const zip=await readZip(await file.arrayBuffer()),template=await detectTemplate(zip);state.base={file,zip,template};$('baseMeta').textContent=file.name;setTileStatus('baseDrop',true);setLog('Files loading...');updateReady();}catch(e){state.base=null;setTileStatus('baseDrop',false);$('baseMeta').textContent='Could not read file';setLog(e.message,'error');updateReady();}}
-async function loadTxt(file){try{const text=await decodeTextFile(file),rows=parseDelimited(text);if(rows.length<2)throw new Error('Listing file does not contain enough rows.');const headers=rows[0].map(v=>String(v).trim());const idxSku=findHeader(headers,'sku'),idxPrice=findHeader(headers,'price');if(idxSku<0||idxPrice<0)throw new Error('Could not find SKU/Price columns in the listing file.');state.txt={file,headers,rows:rows.slice(1).filter(r=>r.some(v=>String(v).trim()!=='')),idx:{sku:idxSku,price:idxPrice}};$('txtMeta').textContent=file.name;setTileStatus('txtDrop',true);setLog('Files loading...');updateReady();}catch(e){state.txt=null;setTileStatus('txtDrop',false);$('txtMeta').textContent='Could not read file';setLog(e.message,'error');updateReady();}}
-async function loadL135(file){try{const data=await readSpreadsheetFile(file);const idxSku=findHeader(data.headers,'sku'),idxOnHand=findOnHandCurrent(data.headers);if(idxSku<0)throw new Error('Could not find the SKU column in the stock file.');if(idxOnHand<0)throw new Error('Could not find the "On hand (current)" column in the stock file.');state.l135={...data,file,idx:{sku:idxSku,onhand:idxOnHand}};$('l135Meta').textContent=file.name;setTileStatus('l135Drop',true);setLog('Files loading...');updateReady();}catch(e){state.l135=null;setTileStatus('l135Drop',false);$('l135Meta').textContent='Could not read file';setLog(e.message,'error');updateReady();}}
+async function loadBase(file){try{setLog('Reading Amazon template...');const zip=await readZip(await file.arrayBuffer()),template=await detectTemplate(zip);state.base={file,zip,template};$('baseMeta').textContent=file.name;setTileStatus('baseDrop',true);setLog('Files loading...');updateReady();return true;}catch(e){state.base=null;setTileStatus('baseDrop',false);$('baseMeta').textContent='Could not read file';setLog(e.message,'error');updateReady();return false;}}
+async function loadDefaultTemplate(){try{const response=await fetch('/api/files/template',{cache:'no-store'});if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result.error||'Could not load the default Amazon template.');}const file=new File([await response.blob()],'PriceAndQuantity (6).xlsm',{type:'application/vnd.ms-excel.sheet.macroEnabled.12'});if(await loadBase(file))setLog(`Default template loaded: ${file.name}. Add the listing and daily stock files.`);}catch(e){state.base=null;$('baseMeta').textContent='Default template unavailable';setTileStatus('baseDrop',false);setLog(e.message||'Could not load the default Amazon template. Select it manually.','error');updateReady();}}
+async function loadTxt(file,{quiet=false}={}){try{const text=await decodeTextFile(file),rows=parseDelimited(text);if(rows.length<2)throw new Error('Listing file does not contain enough rows.');const headers=rows[0].map(v=>String(v).trim());const idxSku=findHeader(headers,'sku'),idxPrice=findHeader(headers,'price');if(idxSku<0||idxPrice<0)throw new Error('Could not find SKU/Price columns in the listing file.');state.txt={file,headers,rows:rows.slice(1).filter(r=>r.some(v=>String(v).trim()!=='')),idx:{sku:idxSku,price:idxPrice}};$('txtMeta').textContent=file.name;setTileStatus('txtDrop',true);if(!quiet)setLog('Files loading...');updateReady();return true;}catch(e){state.txt=null;setTileStatus('txtDrop',false);$('txtMeta').textContent='Could not read file';if(!quiet)setLog(e.message,'error');updateReady();return false;}}
+async function loadL135(file,{quiet=false}={}){try{const data=await readSpreadsheetFile(file);const idxSku=findHeader(data.headers,'sku'),idxOnHand=findOnHandCurrent(data.headers);if(idxSku<0)throw new Error('Could not find the SKU column in the stock file.');if(idxOnHand<0)throw new Error('Could not find the "On hand (current)" column in the stock file.');state.l135={...data,file,idx:{sku:idxSku,onhand:idxOnHand}};$('l135Meta').textContent=file.name;setTileStatus('l135Drop',true);if(!quiet)setLog('Files loading...');updateReady();return true;}catch(e){state.l135=null;setTileStatus('l135Drop',false);$('l135Meta').textContent='Could not read file';if(!quiet)setLog(e.message,'error');updateReady();return false;}}
 
 // ---------------- matching + generation ----------------
 function buildGenerated(fulfillment){
@@ -237,9 +273,11 @@ function buildGenerated(fulfillment){
 }
 
 async function generate(){
+  const button=$('generateBtn');
+  const hadFocus=document.activeElement===button;
   try{
     setLog('Generating your updated file...');
-    $('generateBtn').disabled=true;
+    button.disabled=true;
     const r=buildGenerated(FULFILLMENT);
     if(!r.out.length)throw new Error('No rows to generate — check that your listing file has valid SKU/Price data.');
     const bytes=await buildFinalXlsx(state.base,r.out);
@@ -251,18 +289,57 @@ async function generate(){
     setLog(e.message||String(e),'error');
   }finally{
     updateReady();
+    restoreFocusIfLost(button,hadFocus);
   }
 }
 
-function reset(){
+async function reset(){
   state.base=state.txt=state.l135=null;
   ['baseFile','txtFile','l135File'].forEach(id=>$(id).value='');
   ['baseDrop','txtDrop','l135Drop'].forEach(id=>setTileStatus(id,null));
-  $('baseMeta').textContent='No file selected';
+  $('baseMeta').textContent='Loading default template…';
   $('txtMeta').textContent='No file selected';
   $('l135Meta').textContent='No file selected';
-  setLog('Add all 3 files above to begin.');
+  setLog('Reloading the default template…');
   updateReady();
+  await loadDefaultTemplate();
+}
+
+async function runDownloadJob(kind){
+  const button=$(kind==='listing'?'listingJobBtn':'stockJobBtn');
+  const status=$(kind==='listing'?'listingJobStatus':'stockJobStatus');
+  const hadFocus=document.activeElement===button;
+  button.disabled=true;
+  status.className='jobStatus';
+  status.textContent='Starting download…';
+  try{
+    const start=await fetch(`/api/jobs/${kind}`,{method:'POST'});
+    if(!start.ok)throw new Error('The local companion is not responding. Run “npm start” and open http://127.0.0.1:4177/ in this browser.');
+    const job=await start.json();
+    let result=job;
+    while(result.status==='queued'||result.status==='running'){
+      setStatusText(status,result.message);
+      await new Promise(resolve=>setTimeout(resolve,700));
+      const response=await fetch(`/api/jobs/${job.id}`,{cache:'no-store'});
+      if(!response.ok)throw new Error('Could not read the download job status. Check that the local companion is still running.');
+      result=await response.json();
+    }
+    if(result.status!=='complete')throw new Error(result.message||'The download did not complete.');
+    status.textContent=result.message;
+    const fileResponse=await fetch(`/api/files/${kind}`,{cache:'no-store'});
+    if(!fileResponse.ok)throw new Error('The validated download could not be loaded into this page. Re-run the job or select the file manually.');
+    const file=new File([await fileResponse.blob()],kind==='listing'?'seller-listing-latest.csv':'drive-stock-latest.csv',{type:'text/csv'});
+    const loaded=kind==='listing'?await loadTxt(file,{quiet:true}):await loadL135(file,{quiet:true});
+    if(!loaded)throw new Error('The download passed the companion check but not the page’s file validator. Select a compatible file manually.');
+    status.textContent=`${result.message} Added to the ${kind==='listing'?'listing':'stock'} file slot.`;
+    status.classList.add('ok');
+  }catch(error){
+    status.textContent=error.message||String(error);
+    status.classList.add('error');
+  }finally{
+    button.disabled=false;
+    restoreFocusIfLost(button,hadFocus);
+  }
 }
 
 setupDrop('baseDrop','baseFile',loadBase);
@@ -270,6 +347,9 @@ setupDrop('txtDrop','txtFile',loadTxt);
 setupDrop('l135Drop','l135File',loadL135);
 $('generateBtn').addEventListener('click',generate);
 $('resetBtn').addEventListener('click',reset);
+$('listingJobBtn').addEventListener('click',()=>runDownloadJob('listing'));
+$('stockJobBtn').addEventListener('click',()=>runDownloadJob('stock'));
+void loadDefaultTemplate();
 })();
 </script>
 </body>
