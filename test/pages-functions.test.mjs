@@ -74,12 +74,22 @@ test('Pages authentication fails closed and requires same-origin API requests', 
   assert.equal(authenticated.headers.get('x-content-type-options'), 'nosniff');
 });
 
-test('Pages clean dropshipper route redirects to the existing static page', async () => {
-  const response = getDropshipper({
-    request: new Request('https://inventory.pages.dev/dropshipper')
+test('Pages clean dropshipper route serves the static directory index without redirecting', async () => {
+  let assetUrl;
+  const response = await getDropshipper({
+    request: new Request('https://inventory.pages.dev/dropshipper'),
+    env: {
+      ASSETS: {
+        fetch: async input => {
+          assetUrl = new URL(input);
+          return new Response('dropshipper page');
+        }
+      }
+    }
   });
-  assert.equal(response.status, 302);
-  assert.equal(response.headers.get('location'), 'https://inventory.pages.dev/dropshipper.html');
+  assert.equal(response.status, 200);
+  assert.equal(assetUrl.pathname, '/dropshipper/');
+  assert.equal(await response.text(), 'dropshipper page');
 });
 
 test('Cloudflare LWA helper creates a report and returns GZIP data for browser decompression', async () => {

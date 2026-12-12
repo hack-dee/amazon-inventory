@@ -1,3 +1,3 @@
-export function onRequestGet({ request }) {
-  return Response.redirect(new URL('/dropshipper.html', request.url), 302);
+export function onRequestGet({ request, env }) {
+  return env.ASSETS.fetch(new URL('/dropshipper/', request.url));
 }
