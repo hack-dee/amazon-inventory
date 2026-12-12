@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { onRequest } from '../functions/_middleware.js';
+import { onRequestGet as getDropshipper } from '../functions/dropshipper.js';
 import { onRequestGet as getFile } from '../functions/api/files/[kind].js';
 import {
   onRequestGet as getJob,
@@ -71,6 +72,14 @@ test('Pages authentication fails closed and requires same-origin API requests', 
   assert.equal(await authenticated.text(), 'asset');
   assert.equal(authenticated.headers.get('cache-control'), 'private, no-store');
   assert.equal(authenticated.headers.get('x-content-type-options'), 'nosniff');
+});
+
+test('Pages clean dropshipper route redirects to the existing static page', async () => {
+  const response = getDropshipper({
+    request: new Request('https://inventory.pages.dev/dropshipper')
+  });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), 'https://inventory.pages.dev/dropshipper.html');
 });
 
 test('Cloudflare LWA helper creates a report and returns GZIP data for browser decompression', async () => {
